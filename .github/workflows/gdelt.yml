@@ -1,0 +1,52 @@
+name: GDELT map feed
+
+# Hourly digest of GDELT GKG → the Gazelle map-stories contract, published to GitHub Pages.
+# GitHub's scheduled cron is best-effort (can be delayed) and public-repo schedules auto-disable
+# after 60 days of repo inactivity — a manual run (workflow_dispatch) or any commit resets that.
+on:
+  schedule:
+    - cron: "0 * * * *"          # top of every hour
+  workflow_dispatch: {}          # manual run from the Actions tab
+
+permissions:                     # least-privilege + what deploy-pages needs
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: gdelt-feed
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # digest.py is stdlib-only — no pip install needed.
+      - name: Digest GDELT (last hour) → contract JSON
+        run: python3 digest.py --out _site/map-stories.v1.json --batches 4
+      - name: Sanity-check the feed (skip publishing an empty/broken feed)
+        run: |
+          python3 - <<'PY'
+          import json
+          d = json.load(open("_site/map-stories.v1.json"))
+          assert d["schemaVersion"] == 1, "schemaVersion must be 1"
+          assert isinstance(d.get("stories"), list) and d["stories"], "no stories produced"
+          print("OK:", len(d["stories"]), "stories,", d["windowMinutes"], "min window")
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

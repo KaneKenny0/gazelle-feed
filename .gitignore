@@ -1,0 +1,9 @@
+_site/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Xcode / SwiftPM (the Package.swift is only here so Xcode can manage this repo)
+.build/
+.swiftpm/
+*.xcodeproj
